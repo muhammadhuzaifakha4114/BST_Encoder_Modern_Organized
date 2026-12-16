@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BST Symbol Encoder and Decoder</title>
+<style>
+:root {
+  --bg:#f4f6fb; --card:#fff; --text:#18202f; --muted:#667085; --line:#e3e7ef;
+  --accent:#4f46e5; --accent2:#7c3aed; --accent-text:#fff; --soft:#eef0ff;
+  --ok:#0f9d58; --err:#d93025; --warn:#b36b00;
+  --node:#eef0ff; --hl:#ffe08a; --visit:#c7d2fe; --miss:#ffc9c2; --shadow:0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.05);
+  --side:#fff; --t:.35s;
+}
+:root[data-theme="dark"] {
+  --bg:#0e1117; --card:#171b24; --text:#e8ebf2; --muted:#8e98ab; --line:#262d3b;
+  --accent:#818cf8; --accent2:#a78bfa; --accent-text:#0b0e17; --soft:#222850;
+  --ok:#4cc38a; --err:#ff7b6b; --warn:#f0b04a;
+  --node:#262d52; --hl:#7a5c00; --visit:#3b4a99; --miss:#7a2d26; --shadow:none; --side:#12161e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#0e1117; --card:#171b24; --text:#e8ebf2; --muted:#8e98ab; --line:#262d3b;
+    --accent:#818cf8; --accent2:#a78bfa; --accent-text:#0b0e17; --soft:#222850;
+    --ok:#4cc38a; --err:#ff7b6b; --warn:#f0b04a;
+    --node:#262d52; --hl:#7a5c00; --visit:#3b4a99; --miss:#7a2d26; --shadow:none; --side:#12161e;
+  }
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+button, input, select, textarea { font:inherit; color:inherit; }
+
+/* ===== App shell ===== */
+.app { display:grid; grid-template-columns:260px minmax(0,1fr); min-height:100vh; min-height:100dvh; }
+.sidebar { position:sticky; top:0; height:100vh; height:100dvh; background:var(--side); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; padding:18px 14px; overflow-y:auto; z-index:40; }
+.brand { display:flex; align-items:center; gap:10px; padding:4px 8px 18px; }
+.logo { width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; display:grid; place-items:center; flex:none; }
+.brand b { display:block; font-size:15px; line-height:1.2; }
+.brand span { font-size:12px; color:var(--muted); }
+nav { display:flex; flex-direction:column; gap:3px; }
+nav a { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; color:var(--muted); text-decoration:none; font-weight:500; transition:background .15s,color .15s; }
+nav a:hover { background:var(--soft); color:var(--text); }
+nav a[aria-current="page"] { background:var(--soft); color:var(--accent); }
+nav a svg { flex:none; }
+.pill { margin-left:auto; font-size:12px; font-weight:600; background:var(--accent); color:var(--accent-text); border-radius:99px; padding:0 8px; min-width:24px; text-align:center; }
+.nav-group { margin:14px 12px 4px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+.kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; margin-bottom:16px; }
+.kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; box-shadow:var(--shadow); }
+.kpi .k-val { font-size:22px; font-weight:700; color:var(--accent); font-family:ui-monospace,Consolas,monospace; }
+.kpi .k-lbl { font-size:12px; color:var(--muted); margin-top:2px; }
+.dict-treewrap { overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--bg); height:440px; position:relative; cursor:grab; touch-action:none; }
+.dict-treewrap:active { cursor:grabbing; }
+.dict-treewrap svg { display:block; width:100%; height:100%; }
+.dict-node rect { fill:var(--node); stroke:var(--accent); stroke-width:1.5; rx:8; transition:fill .25s, stroke .25s, stroke-width .25s; }
+.dict-node.visit rect { fill:var(--visit); stroke-width:2.5; }
+.dict-node.found rect { fill:var(--hl); stroke-width:2.5; }
+.dict-node.miss rect { fill:var(--miss); stroke:var(--err); stroke-width:2.5; }
+.dict-node text { fill:var(--text); font-family:ui-monospace,Consolas,monospace; text-anchor:middle; pointer-events:none; }
+.dict-node text.w { font-size:12px; font-weight:600; }
+.dict-node text.meta { font-size:10px; fill:var(--muted); }
+.dict-edge { stroke:var(--muted); stroke-opacity:.55; stroke-width:1.5; fill:none; }
+.dict-edge-lbl { font-size:10px; fill:var(--muted); font-family:ui-monospace,Consolas,monospace; }
+.sugg-box { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.sugg-btn { border:1px solid var(--line); background:var(--bg); border-radius:99px; padding:4px 11px; font-size:13px; cursor:pointer; }
+.sugg-btn:hover { border-color:var(--accent); background:var(--soft); }
+.word-card { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--bg); margin-top:10px; }
+.word-card h3 { margin:0 0 6px; font-size:18px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cat-pill { font-size:12px; padding:2px 9px; border-radius:99px; background:var(--soft); color:var(--accent); font-weight:600; }
+.fav-star { border:0; background:transparent; cursor:pointer; font-size:18px; padding:2px 6px; line-height:1; }
+.sidefoot { margin-top:auto; padding:14px 8px 4px; font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:10px; }
+.scrim { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:30; opacity:0; pointer-events:none; transition:opacity .25s; }
+.topbar { display:none; position:sticky; top:0; z-index:20; align-items:center; gap:12px; padding:10px 14px; padding-top:max(10px,env(safe-area-inset-top));
+  background:var(--side); border-bottom:1px solid var(--line); }
+.topbar b { font-size:16px; }
+.content { padding:28px clamp(16px,4vw,40px) 60px; padding-left:max(clamp(16px,4vw,40px),env(safe-area-inset-left)); padding-right:max(clamp(16px,4vw,40px),env(safe-area-inset-right)); max-width:1100px; width:100%; margin:0 auto; }
+.pagehead { margin-bottom:20px; }
+.pagehead h1 { margin:0 0 4px; font-size:clamp(22px,3vw,28px); letter-spacing:-.02em; }
+.pagehead p { margin:0; color:var(--muted); }
+
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr); }
+  .sidebar { position:fixed; left:0; top:0; bottom:0; width:min(290px,86vw); transform:translateX(-102%); transition:transform .25s ease, box-shadow .25s; }
+  body.nav-open .sidebar { transform:none; box-shadow:0 0 40px rgba(0,0,0,.25); }
+  body.nav-open .scrim { opacity:1; pointer-events:auto; }
+  .topbar { display:flex; }
+  .content { padding-top:18px; }
+  .pagehead { display:none; }
+}
+
+/* ===== Common bits ===== */
+.grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); align-items:start; margin-bottom:16px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; min-width:0; box-shadow:var(--shadow); margin-bottom:16px; }
+.grid > .card { margin-bottom:0; }
+.card h2 { font-size:15px; margin:0 0 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.card-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.card-head h2 { margin:0; }
+.spacer { flex:1; }
+.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+.grow { flex:1; min-width:0; }
+label { font-size:13px; color:var(--muted); }
+input[type=text], input[type=number], textarea, select { padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, nav a:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+input.ch { width:60px; text-align:center; font-family:ui-monospace,Consolas,monospace; }
+input[type=number] { width:84px; }
+textarea { width:100%; min-height:170px; resize:vertical; font-family:ui-monospace,Consolas,monospace; line-height:1.5; }
+.btn { padding:9px 15px; border:1px solid var(--line); border-radius:10px; background:var(--card); cursor:pointer; transition:border-color .15s, transform .1s, background .15s; }
+.btn:hover:not(:disabled) { border-color:var(--accent); }
+.btn:active:not(:disabled) { transform:scale(.97); }
+.btn:disabled { opacity:.45; cursor:default; }
+.btn.primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
+.btn.danger:hover { border-color:var(--err); color:var(--err); }
+.btn.small { padding:5px 11px; font-size:13px; }
+.btn.ghost { border-color:transparent; background:transparent; color:var(--muted); }
+.iconbtn { width:40px; height:40px; display:grid; place-items:center; padding:0; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.seg button { border:0; background:transparent; padding:6px 12px; cursor:pointer; }
+.seg button.active { background:var(--accent); color:var(--accent-text); }
+.msg { min-height:20px; font-size:13px; margin-top:6px; }
+.msg.ok { color:var(--ok); } .msg.err { color:var(--err); } .msg.warn { color:var(--warn); }
+.empty { color:var(--muted); padding:14px 4px; }
+.good { color:var(--ok); font-weight:600; } .bad { color:var(--err); font-weight:600; }
+.checks { display:flex; gap:6px 16px; flex-wrap:wrap; margin-bottom:10px; }
+.checks label { color:var(--text); display:flex; gap:6px; align-items:center; }
+.scroll { overflow:auto; -webkit-overflow-scrolling:touch; }
+table { border-collapse:collapse; width:100%; font-family:ui-monospace,Consolas,monospace; }
+td,th { text-align:left; padding:6px 10px; border-bottom:1px solid var(--line); }
+th { font:600 12px system-ui,sans-serif; color:var(--muted); position:sticky; top:0; background:var(--card); }
+tbody tr.clickable { cursor:pointer; }
+tbody tr.clickable:hover td { background:var(--soft); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; font-family:ui-monospace,Consolas,monospace; }
+.chip { background:var(--node); border-radius:6px; padding:2px 8px; transition:background .2s, transform .2s; }
+.chip.on { background:var(--accent); color:var(--accent-text); transform:scale(1.15); }
+.tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; align-items:center; }
+.tabs button.active { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
+
+/* ===== Translator ===== */
+.banner { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--soft); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:16px; }
+.banner > div:first-child { flex:1; min-width:220px; }
+.panes { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+.pane { margin-bottom:0 !important; display:flex; flex-direction:column; }
+.pane .tag { font-weight:600; }
+.pane .sub { font-size:12px; color:var(--muted); font-weight:400; }
+.pane .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+@media (max-width:760px) { .panes { grid-template-columns:1fr; } textarea { min-height:130px; } }
+
+/* ===== File Encoder & Decoder ===== */
+.filepanes { grid-template-columns:1fr 1fr; }
+@media (max-width:860px) { .filepanes { grid-template-columns:1fr; } }
+.dropzone { border:1.5px dashed var(--line); border-radius:12px; background:var(--bg); padding:14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; transition:border-color .15s, background .15s; margin-bottom:10px; }
+.dropzone.drag { border-color:var(--accent); background:var(--soft); }
+.dropzone .dz-icon { width:38px; height:38px; border-radius:10px; background:var(--soft); color:var(--accent); display:grid; place-items:center; flex:none; }
+.dropzone .dz-text { flex:1; min-width:150px; font-size:13px; color:var(--muted); }
+.dropzone .dz-text b { display:block; color:var(--text); font-size:14px; }
+.filemeta { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:8px 11px; border-radius:10px; background:var(--bg); border:1px solid var(--line); font-size:13px; margin-bottom:10px; }
+.filemeta.empty { color:var(--muted); }
+.filemeta .fname { font-family:ui-monospace,Consolas,monospace; font-weight:600; color:var(--text); word-break:break-all; }
+.filemeta .fstat { color:var(--muted); font-size:12px; }
+.field-head { display:flex; align-items:center; gap:8px; margin:8px 0 5px; }
+.field-head label { font-weight:600; color:var(--text); font-size:13px; }
+.field-head .stats { margin-left:auto; font-size:12px; color:var(--muted); font-family:ui-monospace,Consolas,monospace; }
+.status-badge { font-size:12px; font-weight:600; padding:2px 9px; border-radius:99px; background:var(--bg); border:1px solid var(--line); color:var(--muted); }
+.status-badge.ok { background:rgba(15,157,88,.12); border-color:var(--ok); color:var(--ok); }
+.status-badge.err { background:rgba(217,48,37,.12); border-color:var(--err); color:var(--err); }
+.status-badge.busy { background:var(--soft); border-color:var(--accent); color:var(--accent); }
+.progress { display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--accent); font-weight:500; }
+.spinner { width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; display:inline-block; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.dl-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.dl-row .btn { display:inline-flex; align-items:center; gap:7px; }
+.dl-name { font-size:12px; color:var(--muted); font-family:ui-monospace,Consolas,monospace; word-break:break-all; }
+
+/* ===== Tree ===== */
+.treewrap { overflow:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--line); border-radius:12px; background:var(--bg); min-height:120px; max-height:75vh; touch-action:pan-x pan-y; }
+#tree svg { display:block; min-width:100%; }
+#tree line { stroke:var(--muted); stroke-opacity:.5; stroke-width:1.5; }
+.body circle { fill:var(--node); stroke:var(--accent); stroke-width:1.4; transition:fill var(--t), stroke-width var(--t); }
+.body text { fill:var(--text); font-family:ui-monospace,Consolas,monospace; text-anchor:middle; }
+.body text.k { font-size:14px; font-weight:600; }
+.body text.v { font-size:12px; fill:var(--muted); }
+.body { transform-box:view-box; transform-origin:0 0; transition:opacity var(--t); }
+.body.pop { animation:nodepop calc(var(--t)*1.6) cubic-bezier(.2,1.6,.4,1); }
+.body.leaving { opacity:0; }
+.body.visit circle { fill:var(--visit); stroke-width:3; }
+.body.found circle { fill:var(--hl); stroke-width:3; }
+.body.miss circle { fill:var(--miss); stroke:var(--err); stroke-width:3; }
+.cursor { fill:var(--accent); opacity:0; transition:transform var(--t) ease-in-out, opacity var(--t); pointer-events:none; }
+@keyframes nodepop { from { transform:scale(0); } to { transform:scale(1); } }
+.bar { height:18px; border-radius:6px; background:linear-gradient(90deg,var(--accent),var(--accent2)); width:0; transition:width calc(var(--t)*3) ease-out; }
+.barrow { display:grid; grid-template-columns:84px minmax(0,1fr) 84px; gap:10px; align-items:center; margin:8px 0; font-family:ui-monospace,Consolas,monospace; font-size:13px; }
+
+/* ===== Settings / toasts ===== */
+.setting { display:flex; justify-content:space-between; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--line); }
+.setting:last-of-type { border-bottom:0; }
+.setting small { display:block; color:var(--muted); font-size:12px; }
+.setting input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); flex:none; }
+#toasts { position:fixed; right:16px; bottom:16px; bottom:max(16px,env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; z-index:60; max-width:calc(100vw - 32px); }
+.toast { background:var(--text); color:var(--bg); padding:10px 16px; border-radius:10px; font-size:14px; animation:toast .25s ease-out; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+.toast.err { background:var(--err); color:#fff; }
+@keyframes toast { from { transform:translateY(12px); opacity:0; } to { transform:none; opacity:1; } }
+
+/* touch devices: larger tap targets, no iOS zoom on focus */
+@media (pointer:coarse) { .btn, .seg button { min-height:42px; } nav a { padding:13px 12px; } }
+@media (max-width:900px) { input[type=text], input[type=number], textarea, select { font-size:16px; } }
+@media (max-width:480px) {
+  .card { padding:14px; border-radius:14px; }
+  .row .btn { flex:1 1 auto; }
+  .barrow { grid-template-columns:64px minmax(0,1fr) 70px; gap:6px; }
+  .setting { flex-wrap:wrap; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } }
+
+/* ===== Modern visual refresh (presentation only; application logic unchanged) ===== */
+:root {
+  --bg:#f3f5ff; --card:#ffffff; --text:#172039; --muted:#68738f; --line:#e3e7f3;
+  --accent:#6558f5; --accent2:#08a6c8; --accent-text:#ffffff; --soft:#eeedff;
+  --ok:#0b9b78; --err:#e34d68; --warn:#d58a19;
+  --node:#f0efff; --hl:#ffe49a; --visit:#d9e9ff; --miss:#ffe0e6;
+  --shadow:0 8px 24px rgba(37,47,91,.07),0 2px 6px rgba(37,47,91,.04);
+  --side:#11182d; --side-ink:#f7f8ff; --side-muted:#aab4cf; --t:.32s;
+}
+:root[data-theme="dark"] {
+  --bg:#0b1020; --card:#141c31; --text:#edf1ff; --muted:#9ba8c5; --line:#26324d;
+  --accent:#9588ff; --accent2:#28c4d8; --accent-text:#101329; --soft:#242747;
+  --ok:#42d6ad; --err:#ff7890; --warn:#ffc56b;
+  --node:#242b4b; --hl:#6a5422; --visit:#263f70; --miss:#542b3b;
+  --shadow:0 12px 32px rgba(0,0,0,.22); --side:#080d1a; --side-ink:#f7f8ff; --side-muted:#9ba8c5;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#0b1020; --card:#141c31; --text:#edf1ff; --muted:#9ba8c5; --line:#26324d;
+    --accent:#9588ff; --accent2:#28c4d8; --accent-text:#101329; --soft:#242747;
+    --ok:#42d6ad; --err:#ff7890; --warn:#ffc56b; --node:#242b4b; --hl:#6a5422;
+    --visit:#263f70; --miss:#542b3b; --shadow:0 12px 32px rgba(0,0,0,.22);
+    --side:#080d1a; --side-ink:#f7f8ff; --side-muted:#9ba8c5;
+  }
+}
+html { scroll-behavior:smooth; }
+body {
+  background:radial-gradient(ellipse at 82% 0%,rgba(101,88,245,.09),transparent 34%),
+             radial-gradient(ellipse at 8% 65%,rgba(8,166,200,.06),transparent 32%),var(--bg);
+  letter-spacing:.005em;
+}
+.app { grid-template-columns:276px minmax(0,1fr); }
+.sidebar {
+  background:linear-gradient(180deg,var(--side) 0%,#182344 58%,var(--side) 100%);
+  border-right:1px solid rgba(255,255,255,.07); padding:22px 15px;
+  box-shadow:8px 0 30px rgba(14,22,48,.08);
+}
+.brand { padding:5px 9px 25px; gap:12px; }
+.logo { width:43px;height:43px;border-radius:14px;background:linear-gradient(135deg,#7868ff,#12bfd0);box-shadow:0 8px 22px rgba(101,88,245,.35); }
+.brand b { color:var(--side-ink);font-size:16px;letter-spacing:-.02em; }
+.brand span { color:var(--side-muted);font-size:11px; }
+nav { gap:5px; }
+.nav-group { color:#7f8bab;margin:21px 12px 7px;font-size:10px;letter-spacing:.13em; }
+nav a { color:var(--side-muted);padding:11px 12px;border:1px solid transparent;border-radius:12px;font-size:13px;transition:background .22s,color .22s,border-color .22s,transform .22s; }
+nav a:hover { color:#fff;background:rgba(255,255,255,.075);transform:translateX(2px); }
+nav a[aria-current="page"] { color:#fff;background:linear-gradient(110deg,rgba(120,104,255,.30),rgba(18,191,208,.12));border-color:rgba(151,139,255,.25);box-shadow:inset 3px 0 #8e82ff; }
+nav a svg { opacity:.92; }
+.pill { background:linear-gradient(135deg,#7868ff,#12aeca);color:#fff; }
+.sidefoot { color:var(--side-muted); }
+.sidefoot .btn { color:#eaf0ff;background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12); }
+.topbar { background:rgba(17,24,45,.94);color:#fff;border:0;box-shadow:0 5px 20px rgba(12,18,38,.15);backdrop-filter:blur(16px); }
+.topbar .btn { color:#fff;background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.14); }
+.content { max-width:1440px;padding-top:34px; }
+.pagehead { margin-bottom:25px; }
+.pagehead h1 { font-size:clamp(25px,3vw,34px);font-weight:780;letter-spacing:-.045em; }
+.pagehead p { font-size:14px;max-width:760px; }
+.page:not([hidden]) { animation:pageReveal .42s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes pageReveal { from { opacity:0;transform:translateY(11px); } to { opacity:1;transform:translateY(0); } }
+.card,.kpi { border-color:var(--line);border-radius:19px;box-shadow:var(--shadow);transition:transform .24s ease,border-color .24s ease,box-shadow .24s ease; }
+.card { padding:21px; }
+.card:hover { border-color:color-mix(in srgb,var(--accent) 28%,var(--line));box-shadow:0 14px 34px rgba(37,47,91,.10); }
+.card h2 { font-size:15px;font-weight:750;letter-spacing:-.015em; }
+.kpi { padding:17px;border-radius:17px; }
+.kpi .k-val { font-size:26px;background:linear-gradient(110deg,var(--accent),var(--accent2));background-clip:text;-webkit-background-clip:text;color:transparent; }
+.banner { background:linear-gradient(115deg,rgba(101,88,245,.12),rgba(8,166,200,.09));border-color:rgba(101,88,245,.18);border-radius:17px;padding:18px; }
+.btn { border-radius:11px;padding:10px 16px;font-weight:600;transition:transform .2s ease,box-shadow .2s ease,background .2s ease,border-color .2s ease; }
+.btn:hover:not(:disabled) { border-color:var(--accent);transform:translateY(-2px);box-shadow:0 7px 17px rgba(101,88,245,.13); }
+.btn:active:not(:disabled) { transform:translateY(0) scale(.98); }
+.btn.primary { background:linear-gradient(115deg,var(--accent),#8068ef 55%,var(--accent2));border:0;color:#fff;box-shadow:0 6px 16px rgba(101,88,245,.22); }
+.btn.primary:hover:not(:disabled) { box-shadow:0 10px 24px rgba(101,88,245,.30); }
+.btn.danger { color:var(--err); }
+input[type=text],input[type=number],textarea,select { border-radius:11px;border-color:var(--line);transition:border-color .2s,box-shadow .2s,background .2s; }
+input:focus,textarea:focus,select:focus { border-color:var(--accent);box-shadow:0 0 0 3px rgba(101,88,245,.12);outline:0; }
+textarea { background:linear-gradient(145deg,var(--bg),var(--card)); }
+.dropzone { border-radius:15px;border-width:2px;background:linear-gradient(135deg,var(--bg),var(--card)); }
+.dropzone:hover,.dropzone.drag { border-color:var(--accent);background:var(--soft); }
+.dz-icon { border-radius:12px!important;background:linear-gradient(135deg,rgba(101,88,245,.16),rgba(8,166,200,.15))!important; }
+.filemeta,.word-card { border-radius:13px; }
+.cat-pill,.status-badge { border-radius:99px; }
+.treewrap,.dict-treewrap { border-radius:16px;border-color:var(--line);background:linear-gradient(145deg,var(--bg),var(--card)); }
+.dict-node rect { rx:11; }
+.dict-node.visit rect,.body.visit circle { filter:drop-shadow(0 0 7px rgba(8,166,200,.35)); }
+.dict-node.found rect,.body.found circle { filter:drop-shadow(0 0 8px rgba(255,190,55,.35)); }
+.bar { background:linear-gradient(90deg,#6558f5,#08a6c8,#31c99a);border-radius:99px; }
+.chip { border:1px solid var(--line);border-radius:9px;padding:4px 10px; }
+.chip.on { box-shadow:0 5px 14px rgba(101,88,245,.25); }
+table { font-family:inherit; }
+th { letter-spacing:.045em;text-transform:uppercase;font-size:10px; }
+td,th { padding:10px 12px; }
+tbody tr { transition:background .18s; }
+tbody tr:hover td { background:var(--soft); }
+#toasts { z-index:90; }
+.toast { border:1px solid rgba(255,255,255,.12);border-radius:13px;box-shadow:0 12px 30px rgba(0,0,0,.2);backdrop-filter:blur(12px); }
+.spinner { border-width:2.5px; }
+.sugg-btn { border-radius:99px;padding:6px 13px;transition:all .2s; }
+.sugg-btn:hover { transform:translateY(-2px);box-shadow:0 5px 14px rgba(101,88,245,.12); }
+@media (max-width:1100px) { .app { grid-template-columns:250px minmax(0,1fr); } .content { padding-left:24px;padding-right:24px; } }
+@media (max-width:900px) {
+  .app { grid-template-columns:minmax(0,1fr); }
+  .sidebar { width:min(310px,88vw); }
+  .content { padding:22px 18px 48px; }
+  .pagehead { display:block;margin:0 0 19px; }
+  .pagehead h1 { font-size:25px; }
+}
+@media (max-width:600px) {
+  .content { padding:18px 13px 36px; }
+  .card { padding:15px;border-radius:15px; }
+  .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:9px; }
+  .kpi { padding:12px; }
+  .kpi .k-val { font-size:21px; }
+  .grid { grid-template-columns:minmax(0,1fr);gap:11px; }
+  .panes { grid-template-columns:minmax(0,1fr);gap:11px; }
+  .row > input[type=text],.row > select { flex:1 1 110px;min-width:0; }
+  .btn { min-height:40px; }
+  .pagehead h1 { font-size:23px; }
+  .dict-treewrap { height:340px; }
+  .treewrap { max-height:58vh; }
+  table { min-width:560px; }
+}
+@media (max-width:380px) {
+  .kpi-grid { grid-template-columns:minmax(0,1fr); }
+  .topbar { padding-left:10px;padding-right:10px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar" id="sidebar" aria-label="Main menu">
+    <div class="brand">
+      <div class="logo" id="logo"></div>
+      <div><b>BST Encoder</b><span>Symbol encoder &amp; decoder</span></div>
+    </div>
+    <nav id="nav">
+      <a href="#translator" data-page="translator"><i></i>Translator</a>
+      <a href="#files"      data-page="files"><i></i>File Encoder &amp; Decoder</a>
+      <a href="#mappings"   data-page="mappings"><i></i>Mappings <span class="pill" id="navCount">0</span></a>
+      <a href="#tree"       data-page="tree"><i></i>Tree view</a>
+      <a href="#generate"   data-page="generate"><i></i>Auto-generate</a>
+      <a href="#storage"    data-page="storage"><i></i>Save &amp; load</a>
+      <a href="#performance" data-page="performance"><i></i>Performance</a>
+      <a href="#settings"   data-page="settings"><i></i>Settings</a>
+    </nav>
+    <div class="sidefoot">
+      <div id="sideStatus"></div>
+      <button class="btn small" id="themeBtn" type="button"></button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div>
+    <header class="topbar">
+      <button class="btn iconbtn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false"></button>
+      <b id="topTitle">Translator</b>
+    </header>
+
+    <main class="content">
+      <div class="pagehead"><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
+
+      <!-- ===== Translator ===== -->
+      <section class="page" id="page-translator">
+        <div class="banner" id="setupBanner" hidden>
+          <div><b>No mappings yet.</b><br><span style="color:var(--muted)">Create a set of symbols first, then everything you type can be converted.</span></div>
+          <button class="btn primary" id="quickBtn" type="button">Quick setup</button>
+          <button class="btn" id="sampleBtn2" type="button">Load sample A–Z</button>
+        </div>
+
+        <div class="panes">
+          <div class="card pane">
+            <div class="card-head"><h2><span class="tag">Simple sentence</span></h2><div class="spacer"></div>
+              <button class="btn small ghost" id="copyPlain" type="button">Copy</button>
+              <button class="btn small ghost" id="clrPlain" type="button">Clear</button></div>
+            <textarea id="plain" placeholder="Type a normal sentence here…" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <div class="actions"><button class="btn primary" id="encBtn" type="button">Convert to code →</button></div>
+            <div id="plainMsg" class="msg"></div>
+          </div>
+          <div class="card pane">
+            <div class="card-head"><h2><span class="tag">Coded form</span></h2><div class="spacer"></div>
+              <button class="btn small ghost" id="copyCoded" type="button">Copy</button>
+              <button class="btn small ghost" id="clrCoded" type="button">Clear</button></div>
+            <textarea id="coded" placeholder="Paste encoded symbols here to get the sentence back…" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+            <div class="actions"><button class="btn primary" id="decBtn" type="button">← Convert to sentence</button></div>
+            <div id="codedMsg" class="msg"></div>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" id="watchBtn" type="button">▶ Watch it in the tree</button>
+          <span style="color:var(--muted);font-size:13px">See each character travel through the BST.</span>
+        </div>
+        <div class="treeSlot" hidden></div>
+      </section>
+
+      <!-- ===== File Encoder & Decoder ===== -->
+      <section class="page" id="page-files" hidden>
+        <div class="banner" id="fileSetupBanner" hidden>
+          <div><b>No character mappings yet.</b><br><span style="color:var(--muted)">Create a mapping set first so the C++ BST can encode and decode your text files.</span></div>
+          <button class="btn primary" id="fileQuickBtn" type="button">Quick setup</button>
+          <button class="btn" id="fileSampleBtn" type="button">Load sample A–Z</button>
+        </div>
+
+        <div class="panes filepanes">
+          <!-- Panel A: Encode Text File -->
+          <div class="card pane" id="encPanel">
+            <div class="card-head">
+              <h2><span class="tag">Encode Text File</span></h2>
+              <div class="spacer"></div>
+              <span class="status-badge" id="encBadge">No file</span>
+            </div>
+
+            <div class="dropzone" id="encDrop">
+              <div class="dz-icon" data-upload-icon></div>
+              <div class="dz-text"><b>Upload a .txt file</b><span>Drag &amp; drop here or choose a file</span></div>
+              <button class="btn" id="encUploadBtn" type="button">Upload .txt File</button>
+              <input id="encFileInput" type="file" accept=".txt,text/plain" hidden>
+            </div>
+
+            <div class="filemeta empty" id="encMeta">No file uploaded yet. Choose a .txt file to preview and encode.</div>
+
+            <div class="field-head">
+              <label for="encOriginal">Original text</label>
+              <span class="stats" id="encInStats"></span>
+            </div>
+            <textarea id="encOriginal" readonly placeholder="No file uploaded yet. Upload a .txt file to preview its original text here…" spellcheck="false"></textarea>
+
+            <div class="actions">
+              <button class="btn primary" id="encFileBtn" type="button" disabled>Encode File</button>
+              <button class="btn" id="encClearBtn" type="button">Clear</button>
+              <span class="progress" id="encProgress" hidden><span class="spinner" aria-hidden="true"></span>Encoding via C++ BST…</span>
+            </div>
+            <div id="encFileMsg" class="msg" role="status" aria-live="polite"></div>
+
+            <div class="field-head">
+              <label for="encOutput">Encoded output</label>
+              <span class="stats" id="encOutStats"></span>
+              <button class="btn small ghost" id="encCopyBtn" type="button" disabled>Copy</button>
+            </div>
+            <textarea id="encOutput" readonly placeholder="Encoded output from the C++ BST will appear here…" spellcheck="false"></textarea>
+
+            <div class="dl-row">
+              <button class="btn primary" id="encDownloadBtn" type="button" disabled>Download Encoded File</button>
+              <span class="dl-name" id="encDlName"></span>
+            </div>
+          </div>
+
+          <!-- Panel B: Decode Text File -->
+          <div class="card pane" id="decPanel">
+            <div class="card-head">
+              <h2><span class="tag">Decode Text File</span></h2>
+              <div class="spacer"></div>
+              <span class="status-badge" id="decBadge">No file</span>
+            </div>
+
+            <div class="dropzone" id="decDrop">
+              <div class="dz-icon" data-upload-icon></div>
+              <div class="dz-text"><b>Upload an encoded .txt file</b><span>Drag &amp; drop here or choose a file</span></div>
+              <button class="btn" id="decUploadBtn" type="button">Upload .txt File</button>
+              <input id="decFileInput" type="file" accept=".txt,text/plain" hidden>
+            </div>
+
+            <div class="filemeta empty" id="decMeta">No file uploaded yet. Choose a coded .txt file to preview and decode.</div>
+
+            <div class="field-head">
+              <label for="decCoded">Coded text</label>
+              <span class="stats" id="decInStats"></span>
+            </div>
+            <textarea id="decCoded" readonly placeholder="No file uploaded yet. Upload an encoded .txt file to preview its coded text here…" spellcheck="false"></textarea>
+
+            <div class="actions">
+              <button class="btn primary" id="decFileBtn" type="button" disabled>Decode File</button>
+              <button class="btn" id="decClearBtn" type="button">Clear</button>
+              <span class="progress" id="decProgress" hidden><span class="spinner" aria-hidden="true"></span>Decoding via C++ reverse BST…</span>
+            </div>
+            <div id="decFileMsg" class="msg" role="status" aria-live="polite"></div>
+
+            <div class="field-head">
+              <label for="decOutput">Decoded output</label>
+              <span class="stats" id="decOutStats"></span>
+              <button class="btn small ghost" id="decCopyBtn" type="button" disabled>Copy</button>
+            </div>
+            <textarea id="decOutput" readonly placeholder="Decoded output from the C++ reverse BST will appear here…" spellcheck="false"></textarea>
+
+            <div class="dl-row">
+              <button class="btn primary" id="decDownloadBtn" type="button" disabled>Download Decoded File</button>
+              <span class="dl-name" id="decDlName"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Mappings ===== -->
+      <section class="page" id="page-mappings" hidden>
+        <div class="grid">
+          <div class="card">
+            <h2>Insert mapping</h2>
+            <div class="row">
+              <label>Original</label><input id="addO" class="ch" type="text" maxlength="1" autocomplete="off">
+              <label>Encoded</label><input id="addE" class="ch" type="text" maxlength="1" autocomplete="off">
+              <button class="btn primary" id="addBtn" type="button">Add</button>
+            </div>
+            <div id="addMsg" class="msg"></div>
+          </div>
+          <div class="card">
+            <h2>Search / delete</h2>
+            <div class="row">
+              <select id="findBy"><option value="original">by original</option><option value="encoded">by encoded</option></select>
+              <input id="findK" class="ch" type="text" maxlength="1" autocomplete="off">
+              <button class="btn" id="findBtn" type="button">Search</button>
+              <button class="btn danger" id="delBtn" type="button">Delete</button>
+            </div>
+            <div id="findMsg" class="msg"></div>
+          </div>
+        </div>
+        <div class="treeSlot"></div>
+        <div class="card">
+          <div class="card-head"><h2>All mappings (<span id="count">0</span>)</h2><div class="spacer"></div>
+            <button class="btn small" id="sampleBtn" type="button">Load sample A–Z</button>
+            <button class="btn small danger" id="resetBtn" type="button">Clear all</button></div>
+          <div id="mapTable" class="scroll" style="max-height:360px"></div>
+        </div>
+      </section>
+
+      <!-- ===== Tree view ===== -->
+      <section class="page" id="page-tree" hidden>
+        <div class="treeSlot"></div>
+        <div class="grid">
+          <div class="card"><h2>Tree statistics</h2><div id="stats" class="scroll"></div></div>
+          <div class="card">
+            <h2>Traversals</h2>
+            <div class="tabs" id="travTabs">
+              <button class="btn small active" data-o="inorder" type="button">Inorder</button>
+              <button class="btn small" data-o="preorder" type="button">Preorder</button>
+              <button class="btn small" data-o="postorder" type="button">Postorder</button>
+              <button class="btn small primary" id="playTrav" type="button">▶ Play</button>
+            </div>
+            <div id="trav" class="chips"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Generator ===== -->
+      <section class="page" id="page-generate" hidden>
+        <div class="card" style="max-width:640px">
+          <h2>Auto-generate mappings</h2>
+          <div class="checks">
+            <label><input type="checkbox" id="gUpper" checked> A–Z</label>
+            <label><input type="checkbox" id="gLower" checked> a–z</label>
+            <label><input type="checkbox" id="gDigits" checked> 0–9</label>
+            <label><input type="checkbox" id="gSpace" checked> space</label>
+            <label><input type="checkbox" id="gPunct" checked> punctuation</label>
+          </div>
+          <div class="row">
+            <select id="gMethod"><option value="random">Random symbols</option><option value="shift">Shifted symbols</option></select>
+            <label>Shift <input id="gShift" type="number" value="7" min="1" max="93"></label>
+            <label>Seed <input id="gSeed" type="number" value="0" min="0" title="0 = different every time"></label>
+          </div>
+          <div class="checks"><label><input type="checkbox" id="gShuffle" checked> Insert in random order (builds a balanced-looking tree)</label></div>
+          <button class="btn primary" id="genBtn" type="button">Generate (replaces all mappings)</button>
+          <div id="genMsg" class="msg"></div>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:0">Using the same seed always gives the same mappings, so you can recreate a code later.</p>
+        </div>
+      </section>
+
+      <!-- ===== Save & load ===== -->
+      <section class="page" id="page-storage" hidden>
+        <div class="card" style="max-width:640px">
+          <h2>Save &amp; load</h2>
+          <div class="row">
+            <button class="btn" id="saveBtn" type="button">Save now</button>
+            <button class="btn" id="loadBtn" type="button">Load saved</button>
+            <button class="btn" id="expBtn" type="button">Export file</button>
+            <button class="btn" id="impBtn" type="button">Import file</button>
+            <input id="impFile" type="file" accept=".txt,text/plain" hidden>
+          </div>
+          <div id="saveInfo" class="msg"></div>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:0">Autosave keeps your mappings in <code>mappings.txt</code> next to the program and loads them next time you start it. Export/Import lets you share a code with someone else.</p>
+        </div>
+      </section>
+
+      <!-- ===== Performance ===== -->
+      <section class="page" id="page-performance" hidden>
+        <div class="card">
+          <h2>Performance analysis</h2>
+          <div class="row"><button class="btn primary" id="perfBtn" type="button">Run benchmark</button><span class="msg" id="perfMsg"></span></div>
+          <div id="perfOut"></div>
+        </div>
+      </section>
+
+      <!-- ===== Settings ===== -->
+      <section class="page" id="page-settings" hidden>
+        <div class="card" style="max-width:640px">
+          <h2>Settings</h2>
+          <div class="setting"><div>Theme</div>
+            <select id="sTheme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+          <div class="setting"><div>Animations</div><input type="checkbox" id="sAnim"></div>
+          <div class="setting"><div>Animation speed<small>Slower is easier to follow</small></div>
+            <input type="range" id="sSpeed" min="0.25" max="3" step="0.25"></div>
+          <div class="setting"><div>Live conversion<small>Convert while typing</small></div><input type="checkbox" id="sLive"></div>
+          <div class="setting"><div>Unknown characters<small>Characters that have no mapping</small></div>
+            <select id="sPolicy"><option value="keep">Keep unchanged</option><option value="skip">Skip them</option><option value="error">Show an error</option></select></div>
+          <div class="setting"><div>Autosave<small>Writes mappings.txt next to the program</small></div><input type="checkbox" id="sAuto"></div>
+          <div class="setting"><div>Show encoded symbol in tree</div><input type="checkbox" id="sVal"></div>
+          <div class="setting"><div>Confirm before replacing all mappings</div><input type="checkbox" id="sConfirm"></div>
+          <div class="row" style="margin:16px 0 0"><button class="btn danger" id="sReset" type="button">Reset settings</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- The tree card lives here until a page asks for it -->
+<div id="treeHome" hidden>
+  <div class="card" id="treeCard">
+    <div class="card-head">
+      <h2>BST structure</h2><div class="spacer"></div>
+      <div class="seg" id="viewSeg"><button data-v="orig" class="active" type="button">Original tree</button><button data-v="enc" type="button">Encoded tree</button></div>
+      <button class="btn small" id="balBtn" type="button">Balance tree</button>
+      <button class="btn small ghost" id="hideTree" type="button" hidden>Hide</button>
+    </div>
+    <div class="treewrap"><div id="tree"></div><div id="treeEmpty" class="empty" hidden>Tree is empty. Create some mappings first.</div></div>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const vis = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ================= Icons =================
+const ICONS = {
+  translator:  '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+  files:       '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+  mappings:    '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  tree:        '<circle cx="12" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M12 7v4M12 11H6v6M12 11h6v6"/>',
+  generate:    '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/>',
+  storage:     '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  performance: '<path d="M5 21V10M12 21V4M19 21v-7"/>',
+  settings:    '<path d="M4 6h8M16 6h4M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="14" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>',
+  menu:        '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  upload:      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  download:    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'
+};
+const svgIcon = (name, size = 20) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+document.querySelectorAll('#nav a').forEach(a => a.querySelector('i').outerHTML = svgIcon(a.dataset.page));
+document.querySelectorAll('[data-upload-icon]').forEach(el => el.innerHTML = svgIcon('upload', 20));
+$('menuBtn').innerHTML = svgIcon('menu', 22);
+$('logo').innerHTML = svgIcon('tree', 20);
+
+// ================= Settings (kept in this browser) =================
+const DEFAULTS = { theme:'system', anim:true, speed:1, live:true, policy:'keep', val:true, confirm:true };
+let S = Object.assign({}, DEFAULTS);
+try {
+  const stored = JSON.parse(localStorage.getItem('bstSettings') || '{}');
+  Object.assign(S, stored);
+  if (!('anim' in stored) && matchMedia('(prefers-reduced-motion: reduce)').matches) S.anim = false;
+} catch (e) {}
+const saveSettings = () => { try { localStorage.setItem('bstSettings', JSON.stringify(S)); } catch (e) {} };
+const dur = ms => S.anim ? ms / S.speed : 0;
+const effectiveTheme = () => S.theme !== 'system' ? S.theme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+function applySettings() {
+  const root = document.documentElement;
+  if (S.theme === 'system') root.removeAttribute('data-theme'); else root.dataset.theme = S.theme;
+  root.style.setProperty('--t', (S.anim ? 0.35 / S.speed : 0) + 's');
+  $('sTheme').value = S.theme; $('sAnim').checked = S.anim; $('sSpeed').value = S.speed;
+  $('sLive').checked = S.live; $('sPolicy').value = S.policy; $('sVal').checked = S.val; $('sConfirm').checked = S.confirm;
+  $('sAuto').checked = state ? state.autosave : true;
+  $('sSpeed').disabled = !S.anim;
+  $('themeBtn').textContent = effectiveTheme() === 'dark' ? '☀ Light mode' : '☾ Dark mode';
+}
+
+function toast(text, ok = true) {
+  const d = document.createElement('div'); d.className = 'toast' + (ok ? '' : ' err'); d.textContent = text;
+  $('toasts').appendChild(d); setTimeout(() => d.remove(), 2800);
+}
+
+// ================= API =================
+async function api(path, data) {
+  const opts = data ? { method:'POST', body:new URLSearchParams(data),
+                        headers:{'Content-Type':'application/x-www-form-urlencoded'} } : {};
+  try {
+    const res = await fetch(path, opts);
+    const text = await res.text();
+    try { return JSON.parse(text); }
+    catch (e) { return { ok:false, message: text || `Server error (${res.status}).` }; }
+  }
+  catch (e) { return { ok:false, message:'Cannot reach the server. Is bst_web running?' }; }
+}
+function say(el, res, okText) {
+  const warn = res.ok && res.warning;
+  el.textContent = res.ok ? (warn || okText || res.message || '') : res.message;
+  el.className = 'msg ' + (!res.ok ? 'err' : warn ? 'warn' : 'ok');
+}
+
+// ================= Navigation =================
+const PAGES = {
+  translator:  ['Translator',             'Turn a simple sentence into coded symbols, or paste symbols to get the sentence back.'],
+  files:       ['File Encoder & Decoder', 'Upload .txt files, encode or decode them using the C++ BST engine, and download the result.'],
+  mappings:    ['Mappings',               'Add, search and delete the character-to-symbol pairs.'],
+  tree:        ['Tree view',              'See the two binary search trees, their statistics and traversals.'],
+  generate:    ['Auto-generate',          'Create a full set of mappings in one click.'],
+  storage:     ['Save & load',            'Keep your mappings between sessions or share them as a file.'],
+  performance: ['Performance',            'Benchmark how fast messages are encoded.'],
+  settings:    ['Settings',               'Make the app work the way you like.']
+};
+let treeOpen = false, currentPage = 'translator';
+
+function placeTree(page) {
+  const slot = document.querySelector(`#page-${page} .treeSlot`);
+  const home = $('treeHome'), card = $('treeCard');
+  $('hideTree').hidden = page !== 'translator';
+  if (!slot || (page === 'translator' && !treeOpen)) {
+    if (slot) slot.hidden = true;
+    home.appendChild(card); return;
+  }
+  slot.hidden = false; slot.appendChild(card);
+}
+function route() {
+  const wanted = (location.hash || '#translator').slice(1);
+  currentPage = PAGES[wanted] ? wanted : 'translator';
+  document.querySelectorAll('.page').forEach(s => s.hidden = s.id !== 'page-' + currentPage);
+  document.querySelectorAll('#nav a').forEach(a => {
+    if (a.dataset.page === currentPage) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  $('pageTitle').textContent = $('topTitle').textContent = PAGES[currentPage][0];
+  $('pageSub').textContent = PAGES[currentPage][1];
+  document.title = PAGES[currentPage][0] + ' – BST Encoder';
+  runToken++; clearMarks(); placeTree(currentPage);
+  setNav(false); window.scrollTo(0, 0);
+}
+function setNav(open) {
+  document.body.classList.toggle('nav-open', open);
+  $('menuBtn').setAttribute('aria-expanded', open);
+}
+$('menuBtn').onclick = () => setNav(!document.body.classList.contains('nav-open'));
+$('scrim').onclick = () => setNav(false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setNav(false); });
+addEventListener('hashchange', route);
+$('themeBtn').onclick = () => { S.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; saveSettings(); applySettings(); };
+
+// ================= State =================
+let state = null, view = 'orig', order = 'inorder', runToken = 0;
+
+async function refresh() { state = await api('/api/state'); clearMarks(); render(); }
+
+function render() {
+  $('count').textContent = state.count;
+  $('navCount').textContent = state.count;
+  $('balBtn').disabled = !state.count;
+  $('setupBanner').hidden = state.count > 0;
+  $('fileSetupBanner').hidden = state.count > 0;
+  $('sideStatus').textContent = `Autosave ${state.autosave ? 'on' : 'off'}`;
+
+  const mt = $('mapTable'); mt.textContent = '';
+  if (!state.count) mt.innerHTML = '<div class="empty">No mappings yet.</div>';
+  else {
+    const t = document.createElement('table');
+    t.innerHTML = '<thead><tr><th>Original</th><th>Encoded</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    state.inorder.forEach(m => {
+      const tr = document.createElement('tr'); tr.className = 'clickable'; tr.title = 'Click to search in the tree';
+      [m.k, m.v].forEach(x => { const td = document.createElement('td'); td.textContent = vis(x); tr.appendChild(td); });
+      tr.onclick = () => { $('findBy').value = 'original'; $('findK').value = m.k; $('findBtn').click(); };
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); mt.appendChild(t);
+  }
+
+  const tv = $('trav'); tv.textContent = '';
+  if (!state.count) tv.innerHTML = '<div class="empty">Tree is empty.</div>';
+  state[order].forEach(m => {
+    const s = document.createElement('span'); s.className = 'chip'; s.textContent = vis(m.k) + ' → ' + vis(m.v); tv.appendChild(s);
+  });
+
+  renderStats();
+  $('saveInfo').textContent = `Autosave is ${state.autosave ? 'on' : 'off'} · mappings.txt ${state.saveFile ? 'exists' : 'not created yet'}`;
+  $('saveInfo').className = 'msg';
+  $('sAuto').checked = state.autosave;
+  drawTree();
+}
+
+function renderStats() {
+  const el = $('stats');
+  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ch = c => c === null ? '–' : esc(vis(c));
+  const row = (name, f) => `<tr><td>${name}</td><td>${f(state.stats.orig)}</td><td>${f(state.stats.enc)}</td></tr>`;
+  const bal = s => s.nodes === 0 ? '–' : s.balanced ? '<span class="good">Yes</span>' : '<span class="bad">No</span>';
+  el.innerHTML = `<table><thead><tr><th></th><th>Original tree</th><th>Encoded tree</th></tr></thead><tbody>` +
+    row('Nodes', s => s.nodes) + row('Height', s => s.height) + row('Best possible', s => s.ideal) +
+    row('Balanced', bal) + row('Smallest key', s => ch(s.min)) + row('Largest key', s => ch(s.max)) + `</tbody></table>`;
+  const hint = document.createElement('div'); hint.className = 'msg';
+  hint.textContent = !state.stats.orig.balanced ? 'Tip: a tall tree means slower searches. Press "Balance tree" to rebuild it with the best possible height.' : '';
+  el.appendChild(hint);
+}
+
+// ================= Animated tree =================
+const NS = 'http://www.w3.org/2000/svg';
+const mk = (tag, attrs, cls) => { const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); if (cls) e.setAttribute('class', cls); return e; };
+const X = 46, Y = 74, R = 18, PAD = 34;
+const svg = mk('svg', {}), edgeLayer = mk('g'), nodeLayer = mk('g'), cursor = mk('circle', { r:6, cx:0, cy:0 }, 'cursor');
+svg.append(edgeLayer, nodeLayer, cursor);
+$('tree').appendChild(svg);
+const nodes = new Map(), edges = new Map();
+let raf = 0;
+
+function layout(root) {
+  const out = []; let i = 0, maxD = 0;
+  (function w(n, d, p) {
+    if (!n) return;
+    w(n.l, d + 1, n);
+    out.push({ n, id:view + ':' + n.k, tx:i++ * X + PAD, ty:d * Y + PAD, parent:p ? view + ':' + p.k : null });
+    maxD = Math.max(maxD, d);
+    w(n.r, d + 1, n);
+  })(root, 0, null);
+  return { out, w:Math.max(i * X + PAD, 200), h:maxD * Y + PAD * 2 + 20 };
+}
+
+function drawTree() {
+  const root = view === 'orig' ? state.tree : state.treeEnc;
+  $('treeEmpty').hidden = !!root;
+  const L = root ? layout(root) : { out:[], w:200, h:20 };
+  svg.setAttribute('width', L.w); svg.setAttribute('height', L.h);
+
+  const keep = new Set(L.out.map(o => o.id));
+  nodes.forEach((o, id) => {
+    if (keep.has(id)) return;
+    o.body.classList.add('leaving');
+    setTimeout(() => o.g.remove(), dur(350) + 30);
+    nodes.delete(id);
+    const e = edges.get(id); if (e) { e.remove(); edges.delete(id); }
+  });
+
+  L.out.forEach(o => {
+    let cur = nodes.get(o.id);
+    if (!cur) {
+      const g = mk('g'), body = mk('g', {}, 'body' + (S.anim ? ' pop' : ''));
+      body.addEventListener('animationend', () => body.classList.remove('pop'));
+      body.append(mk('circle', { r:R }), mk('text', { y:5 }, 'k'), mk('text', { y:R + 15 }, 'v'));
+      g.appendChild(body); nodeLayer.appendChild(g);
+      cur = { g, body, x:o.tx, y:o.ty };
+      nodes.set(o.id, cur);
+    }
+    cur.body.children[1].textContent = vis(o.n.k);
+    cur.body.children[2].textContent = S.val ? vis(o.n.v) : '';
+    cur.fx = cur.x; cur.fy = cur.y; cur.tx = o.tx; cur.ty = o.ty; cur.parent = o.parent;
+    if (o.parent && !edges.has(o.id)) { const ln = mk('line'); edgeLayer.appendChild(ln); edges.set(o.id, ln); }
+    if (!o.parent && edges.has(o.id)) { edges.get(o.id).remove(); edges.delete(o.id); }
+  });
+
+  cancelAnimationFrame(raf);
+  const start = performance.now(), D = dur(550);
+  const step = now => {
+    const t = D ? Math.min(1, (now - start) / D) : 1;
+    const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    nodes.forEach(n => {
+      n.x = n.fx + (n.tx - n.fx) * e; n.y = n.fy + (n.ty - n.fy) * e;
+      n.g.setAttribute('transform', `translate(${n.x},${n.y})`);
+    });
+    edges.forEach((ln, id) => {
+      const c = nodes.get(id), p = c && nodes.get(c.parent);
+      if (!c || !p) return;
+      ln.setAttribute('x1', p.x); ln.setAttribute('y1', p.y); ln.setAttribute('x2', c.x); ln.setAttribute('y2', c.y);
+    });
+    if (t < 1) raf = requestAnimationFrame(step);
+  };
+  step(start);
+}
+
+const settle = () => sleep(dur(600) + 40);
+const bodyOf = k => { const n = nodes.get(view + ':' + k); return n && n.body; };
+const mark = (k, cls) => { const b = bodyOf(k); if (b) b.classList.add(cls); };
+function clearMarks() {
+  nodes.forEach(n => n.body.classList.remove('visit', 'found', 'miss'));
+  cursor.style.opacity = 0;
+}
+function moveCursor(k) {
+  const n = nodes.get(view + ':' + k); if (!n) return;
+  cursor.style.opacity = 1; cursor.style.transform = `translate(${n.tx}px, ${n.ty - R - 12}px)`;
+}
+async function switchView(v) {
+  if (view === v) return;
+  view = v;
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  clearMarks(); drawTree(); await settle();
+}
+$('viewSeg').onclick = e => { if (e.target.dataset.v) { runToken++; switchView(e.target.dataset.v); } };
+
+// Walks the search path node by node. outcome: 'found' | 'miss' | 'none'
+async function playPath(path, outcome, token, stepMs = 450) {
+  clearMarks();
+  for (const k of path) {
+    if (token !== runToken) return false;
+    moveCursor(k); mark(k, 'visit'); await sleep(dur(stepMs));
+  }
+  const last = path[path.length - 1];
+  if (last !== undefined && outcome !== 'none') mark(last, outcome);
+  return true;
+}
+const pathFor = r => view === 'orig' ? r.path : r.pathEnc;
+
+// ================= Translator =================
+let convSeq = 0, lastDir = 'encode', liveTimer;
+const PANE = {
+  encode: { src:'plain', dst:'coded', msg:'plainMsg' },
+  decode: { src:'coded', dst:'plain', msg:'codedMsg' }
+};
+
+async function convertPane(dir) {
+  const p = PANE[dir], text = $(p.src).value, my = ++convSeq;
+  lastDir = dir;
+  $('plainMsg').textContent = ''; $('codedMsg').textContent = '';
+  if (!text) { $(p.dst).value = ''; return; }
+  const r = await api('/api/convert', { text, mode:dir, policy:S.policy, steps:0 });
+  if (my !== convSeq) return;                       // a newer request replaced this one
+  if (!r.ok) { $(p.dst).value = ''; say($(p.msg), r); return; }
+  $(p.dst).value = r.result;
+  say($(p.msg), r, '');
+}
+function liveInput(dir) {
+  runToken++; lastDir = dir;
+  if (!S.live) return;
+  clearTimeout(liveTimer); liveTimer = setTimeout(() => convertPane(dir), 160);
+}
+$('plain').addEventListener('input', () => liveInput('encode'));
+$('coded').addEventListener('input', () => liveInput('decode'));
+$('encBtn').onclick = () => convertPane('encode');
+$('decBtn').onclick = () => convertPane('decode');
+const clearBoth = () => { $('plain').value = $('coded').value = ''; $('plainMsg').textContent = $('codedMsg').textContent = ''; convSeq++; };
+$('clrPlain').onclick = () => { clearBoth(); $('plain').focus(); };
+$('clrCoded').onclick = () => { clearBoth(); $('coded').focus(); };
+async function copyText(id) {
+  const v = $(id).value; if (!v) return;
+  try { await navigator.clipboard.writeText(v); toast('Copied to clipboard'); }
+  catch (e) { $(id).select(); toast('Press Ctrl+C to copy the selected text', false); }
+}
+$('copyPlain').onclick = () => copyText('plain');
+$('copyCoded').onclick = () => copyText('coded');
+
+$('quickBtn').onclick = async () => {
+  const r = await api('/api/generate', { sets:'upper,lower,digits,space,punct', method:'random', shift:'7', seed:'0', shuffle:'1' });
+  toast(r.ok ? 'Mappings created – you can start typing' : r.message, r.ok);
+  await refresh(); convertPane(lastDir);
+};
+$('sampleBtn2').onclick = () => $('sampleBtn').click();
+
+// Watch the current text travel through the tree
+$('watchBtn').onclick = async () => {
+  const dir = lastDir, text = $(PANE[dir].src).value;
+  if (!text) { toast('Type something first', false); return; }
+  if (!state.count) { toast('Create some mappings first', false); return; }
+  treeOpen = true; placeTree('translator');
+  const r = await api('/api/convert', { text, mode:dir, policy:S.policy, steps:2 });
+  if (!r.ok) { say($(PANE[dir].msg), r); return; }
+  if (!r.steps) { toast('That text is too long to animate (200 characters max)', false); return; }
+  const token = ++runToken;
+  $('treeCard').scrollIntoView({ behavior: S.anim ? 'smooth' : 'auto', block:'nearest' });
+  await switchView(dir === 'encode' ? 'orig' : 'enc');
+  for (let i = 0; i < r.steps.length; i++) {
+    if (token !== runToken) return;
+    const st = r.steps[i];
+    if (i < 8 && st.a === 0) { if (!await playPath(st.p, 'found', token, 300)) return; await sleep(dur(150)); }
+    else await sleep(dur(30));
+  }
+  await sleep(dur(500)); if (token === runToken) clearMarks();
+};
+$('hideTree').onclick = () => { treeOpen = false; runToken++; placeTree('translator'); };
+
+// ================= File Encoder & Decoder =================
+(() => {
+  const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB raw text (fits inside 16 MB URL-encoded limit)
+  const formatBytes = n => {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(2)} KB (${n.toLocaleString()} B)`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB (${n.toLocaleString()} B)`;
+  };
+  const textStats = s => {
+    if (!s) return '';
+    const lines = s.split('\n').length;
+    return `${s.length.toLocaleString()} chars · ${lines} line${lines === 1 ? '' : 's'}`;
+  };
+  const outputFilename = (name, mode) => {
+    let base = (name || 'file.txt').replace(/\.txt$/i, '');
+    if (mode === 'encode') return base.replace(/_decoded$/i, '') + '_encoded.txt';
+    return base.replace(/_encoded$/i, '') + '_decoded.txt';
+  };
+
+  function setupFilePanel(cfg) {
+    const { mode, endpoint, prefix, inId, outId, readyLabel, doneLabel } = cfg;
+    const dropEl     = $(prefix + 'Drop');
+    const uploadBtn  = $(prefix + 'UploadBtn');
+    const fileInput  = $(prefix + 'FileInput');
+    const metaEl     = $(prefix + 'Meta');
+    const inEl       = $(inId);
+    const outEl      = $(outId);
+    const inStats    = $(prefix + 'InStats');
+    const outStats   = $(prefix + 'OutStats');
+    const actionBtn  = $(prefix + 'FileBtn');
+    const clearBtn   = $(prefix + 'ClearBtn');
+    const progressEl = $(prefix + 'Progress');
+    const msgEl      = $(prefix + 'FileMsg');
+    const copyBtn    = $(prefix + 'CopyBtn');
+    const dlBtn      = $(prefix + 'DownloadBtn');
+    const dlNameEl   = $(prefix + 'DlName');
+    const badgeEl    = $(prefix + 'Badge');
+
+    dlBtn.insertAdjacentHTML('afterbegin', svgIcon('download', 16));
+
+    const panel = { hasFile:false, hasResult:false, busy:false, filename:'', fileSize:0, rawInput:'', rawOutput:'' };
+
+    const setBadge = (text, cls = '') => {
+      badgeEl.textContent = text;
+      badgeEl.className = 'status-badge' + (cls ? ' ' + cls : '');
+    };
+    const resetOutput = () => {
+      panel.hasResult = false;
+      panel.rawOutput = '';
+      outEl.value = '';
+      outStats.textContent = '';
+      dlBtn.disabled = true;
+      copyBtn.disabled = true;
+      dlNameEl.textContent = '';
+    };
+    const clearAll = () => {
+      fileInput.value = '';
+      panel.hasFile = false;
+      panel.filename = '';
+      panel.fileSize = 0;
+      panel.rawInput = '';
+      inEl.value = '';
+      inStats.textContent = '';
+      metaEl.className = 'filemeta empty';
+      metaEl.textContent = mode === 'encode'
+        ? 'No file uploaded yet. Choose a .txt file to preview and encode.'
+        : 'No file uploaded yet. Choose a coded .txt file to preview and decode.';
+      msgEl.textContent = '';
+      msgEl.className = 'msg';
+      actionBtn.disabled = true;
+      progressEl.hidden = true;
+      setBadge('No file');
+      resetOutput();
+    };
+    const failUpload = text => {
+      clearAll();
+      setBadge('Invalid file', 'err');
+      say(msgEl, { ok:false, message:text });
+      toast(text, false);
+    };
+
+    async function loadFile(file) {
+      if (!file) return;
+      if (!/\.txt$/i.test(file.name)) {
+        failUpload(`Unsupported file type "${file.name}". Only .txt files are accepted.`);
+        return;
+      }
+      if (file.type && file.type !== 'text/plain') {
+        failUpload(`Unsupported file format (${file.type}). Only plain text (.txt) files are accepted.`);
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        failUpload(`"${file.name}" is too large (${formatBytes(file.size)}). Maximum supported size is 5 MB.`);
+        return;
+      }
+
+      let raw = '';
+      try { raw = await file.text(); }
+      catch (e) { failUpload(`Could not read "${file.name}".`); return; }
+
+      resetOutput();
+      panel.hasFile = true;
+      panel.filename = file.name;
+      panel.fileSize = file.size;
+      panel.rawInput = raw;
+
+      metaEl.className = 'filemeta';
+      metaEl.textContent = '';
+      const fnSpan = document.createElement('span'); fnSpan.className = 'fname'; fnSpan.textContent = file.name;
+      const szSpan = document.createElement('span'); szSpan.className = 'fstat'; szSpan.textContent = `Size: ${formatBytes(file.size)}`;
+      metaEl.append(fnSpan, szSpan);
+
+      inEl.value = raw;
+      inStats.textContent = textStats(raw);
+      actionBtn.disabled = false;
+
+      if (file.size === 0) {
+        setBadge('Empty file', 'err');
+        msgEl.textContent = 'The uploaded file is empty (0 bytes). Please upload a non-empty .txt file.';
+        msgEl.className = 'msg warn';
+      } else {
+        setBadge(readyLabel);
+        msgEl.textContent = '';
+        msgEl.className = 'msg';
+      }
+    }
+
+    uploadBtn.onclick = () => fileInput.click();
+    fileInput.onchange = e => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      loadFile(f);
+    };
+    ['dragenter', 'dragover'].forEach(ev => dropEl.addEventListener(ev, e => {
+      e.preventDefault(); e.stopPropagation(); dropEl.classList.add('drag');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dropEl.addEventListener(ev, e => {
+      e.preventDefault(); e.stopPropagation(); dropEl.classList.remove('drag');
+    }));
+    dropEl.addEventListener('drop', e => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      loadFile(f);
+    });
+
+    actionBtn.onclick = async () => {
+      if (!panel.hasFile || panel.busy) return;
+      resetOutput();
+      panel.busy = true;
+      actionBtn.disabled = true;
+      uploadBtn.disabled = true;
+      progressEl.hidden = false;
+      setBadge('Processing…', 'busy');
+      msgEl.textContent = '';
+      msgEl.className = 'msg';
+
+      // Yield a frame so the spinner renders before synchronous parsing/fetch work starts.
+      await new Promise(r => requestAnimationFrame(r));
+      const r = await api(endpoint, { filename: panel.filename, text: panel.rawInput });
+
+      panel.busy = false;
+      progressEl.hidden = true;
+      actionBtn.disabled = !panel.hasFile;
+      uploadBtn.disabled = false;
+
+      if (!r.ok) {
+        setBadge('Error', 'err');
+        say(msgEl, r);
+        toast(r.message, false);
+        return;
+      }
+
+      panel.hasResult = true;
+      panel.rawOutput = r.result;
+      outEl.value = r.result;
+      outStats.textContent = textStats(r.result);
+      dlBtn.disabled = false;
+      copyBtn.disabled = !r.result.length;
+      const dlName = outputFilename(panel.filename, mode);
+      dlNameEl.textContent = `Output file: ${dlName}`;
+      setBadge(doneLabel, 'ok');
+      say(msgEl, r);
+      toast(r.message, true);
+    };
+
+    dlBtn.onclick = () => {
+      if (!panel.hasResult) return;
+      const dlName = outputFilename(panel.filename, mode);
+      const blob = new Blob([panel.rawOutput], { type:'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = dlName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`Downloaded ${dlName}`, true);
+    };
+
+    copyBtn.onclick = async () => {
+      if (!panel.hasResult || !panel.rawOutput) return;
+      try { await navigator.clipboard.writeText(panel.rawOutput); toast('Copied output to clipboard'); }
+      catch (e) { outEl.select(); toast('Press Ctrl+C to copy the selected text', false); }
+    };
+
+    clearBtn.onclick = clearAll;
+  }
+
+  setupFilePanel({
+    mode: 'encode', endpoint: '/api/encode-file', prefix: 'enc',
+    inId: 'encOriginal', outId: 'encOutput', readyLabel: 'Ready', doneLabel: 'Encoded'
+  });
+  setupFilePanel({
+    mode: 'decode', endpoint: '/api/decode-file', prefix: 'dec',
+    inId: 'decCoded', outId: 'decOutput', readyLabel: 'Ready', doneLabel: 'Decoded'
+  });
+
+  $('fileQuickBtn').onclick = () => $('quickBtn').click();
+  $('fileSampleBtn').onclick = () => $('sampleBtn').click();
+})();
+
+// ================= Mapping actions =================
+$('addBtn').onclick = async () => {
+  const token = ++runToken;
+  const r = await api('/api/add', { original:$('addO').value, encoded:$('addE').value });
+  say($('addMsg'), r);
+  if (!r.ok) return;
+  const added = view === 'orig' ? r.original : r.encoded;
+  $('addO').value = $('addE').value = ''; $('addO').focus();
+  await playPath(pathFor(r), 'none', token, 380);        // walk down the old tree…
+  await refresh();                                        // …then the new node pops in
+  mark(added, 'found'); await sleep(dur(900)); if (token === runToken) clearMarks();
+};
+$('findBtn').onclick = async () => {
+  const token = ++runToken, by = $('findBy').value;
+  const r = await api('/api/search', { key:$('findK').value, by });
+  if (r.path === undefined) { say($('findMsg'), r); return; }
+  await switchView(by === 'original' ? 'orig' : 'enc');
+  say($('findMsg'), r, r.ok && (by === 'original' ? `${vis(r.key)} → ${vis(r.value)}` : `${vis(r.key)} ← ${vis(r.value)}`) + `   (${r.path.length} step${r.path.length === 1 ? '' : 's'})`);
+  await playPath(r.path, r.ok ? 'found' : 'miss', token);
+};
+$('delBtn').onclick = async () => {
+  const token = ++runToken;
+  const r = await api('/api/delete', { original:$('findK').value });
+  say($('findMsg'), r);
+  if (!r.ok) return;
+  await playPath(pathFor(r), 'miss', token, 380);
+  await sleep(dur(300)); await refresh();
+};
+[['addO','addBtn'],['addE','addBtn'],['findK','findBtn']].forEach(([i,b]) =>
+  $(i).addEventListener('keydown', e => { if (e.key === 'Enter') $(b).click(); }));
+
+function confirmReplace() { return !(state && state.count && S.confirm) || confirm('This replaces all current mappings. Continue?'); }
+$('sampleBtn').onclick = async () => {
+  if (!confirmReplace()) return;
+  const r = await api('/api/sample', {}); toast(r.message, r.ok); await refresh(); convertPane(lastDir);
+};
+$('resetBtn').onclick = async () => {
+  if (state.count && S.confirm && !confirm('Remove all mappings?')) return;
+  const r = await api('/api/reset', {}); toast(r.message, r.ok); await refresh();
+};
+$('balBtn').onclick = async () => {
+  const r = await api('/api/rebalance', {}); toast(r.message, r.ok); if (r.ok) await refresh();
+};
+
+// ================= Traversals =================
+$('travTabs').onclick = e => {
+  if (!e.target.dataset.o) return;
+  order = e.target.dataset.o;
+  document.querySelectorAll('#travTabs button[data-o]').forEach(b => b.classList.toggle('active', b === e.target));
+  render();
+};
+$('playTrav').onclick = async () => {
+  if (!state.count) return;
+  const token = ++runToken; await switchView('orig'); clearMarks();
+  const list = state[order], chips = [...$('trav').children];
+  for (let i = 0; i < list.length; i++) {
+    if (token !== runToken) break;
+    chips.forEach((c, j) => c.classList.toggle('on', j === i));
+    moveCursor(list[i].k); mark(list[i].k, 'visit'); await sleep(dur(380));
+  }
+  chips.forEach(c => c.classList.remove('on'));
+  await sleep(dur(500)); if (token === runToken) clearMarks();
+};
+
+// ================= Generator =================
+$('genBtn').onclick = async () => {
+  if (!confirmReplace()) return;
+  const sets = ['Upper','Lower','Digits','Space','Punct'].filter(n => $('g' + n).checked).map(n => n.toLowerCase()).join(',');
+  const r = await api('/api/generate', { sets, method:$('gMethod').value, shift:$('gShift').value,
+                                         seed:$('gSeed').value, shuffle:$('gShuffle').checked ? '1' : '0' });
+  say($('genMsg'), r); if (r.ok) { toast(r.message); await refresh(); convertPane(lastDir); }
+};
+$('gMethod').onchange = () => { $('gShift').disabled = $('gMethod').value === 'random'; };
+$('gShift').disabled = true;
+
+// ================= Save / load =================
+$('saveBtn').onclick = async () => { const r = await api('/api/save', {}); toast(r.message, r.ok); refresh(); };
+$('loadBtn').onclick = async () => { const r = await api('/api/load', {}); toast(r.message, r.ok); if (r.ok) { await refresh(); convertPane(lastDir); } };
+$('expBtn').onclick = async () => {
+  const text = await (await fetch('/api/export')).text();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type:'text/plain' })); a.download = 'bst_mappings.txt';
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+};
+$('impBtn').onclick = () => $('impFile').click();
+$('impFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = await api('/api/import', { text:await f.text() });
+  toast(r.message, r.ok); e.target.value = ''; if (r.ok) { await refresh(); convertPane(lastDir); }
+};
+
+// ================= Benchmark =================
+$('perfBtn').onclick = async () => {
+  $('perfMsg').textContent = 'Running…';
+  const r = await api('/api/benchmark');
+  if (!r.rows) { $('perfMsg').textContent = r.message || 'Failed'; return; }
+  $('perfMsg').textContent = '3 trials × 1000 repetitions per size';
+  const max = Math.max(...r.rows.map(x => x.us)), box = $('perfOut'); box.textContent = '';
+  const bars = r.rows.map(x => {
+    const row = document.createElement('div'); row.className = 'barrow';
+    row.innerHTML = `<span>${x.size} chars</span><div><div class="bar"></div></div><span>${x.us.toFixed(3)} µs</span>`;
+    box.appendChild(row); return [row.querySelector('.bar'), x.us / max * 100];
+  });
+  requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(([b, w]) => b.style.width = w + '%')));
+};
+
+// ================= Settings page =================
+const bind = (id, key, get) => $(id).addEventListener('change', () => { S[key] = get($(id)); saveSettings(); applySettings(); if (key === 'val') render(); });
+bind('sTheme', 'theme', e => e.value);   bind('sAnim', 'anim', e => e.checked);
+bind('sSpeed', 'speed', e => parseFloat(e.value));  bind('sLive', 'live', e => e.checked);
+bind('sPolicy', 'policy', e => e.value); bind('sVal', 'val', e => e.checked);
+bind('sConfirm', 'confirm', e => e.checked);
+$('sPolicy').addEventListener('change', () => convertPane(lastDir));
+$('sAuto').onchange = async () => {
+  const r = await api('/api/settings', { autosave:$('sAuto').checked ? '1' : '0' }); toast(r.message, r.ok); refresh();
+};
+$('sReset').onclick = () => { S = Object.assign({}, DEFAULTS); saveSettings(); applySettings(); render(); };
+
+// ================= Start =================
+(async () => { applySettings(); route(); await refresh(); applySettings(); })();
+</script>
+<script>
+// Pages for the data structure features. All results come from the C++ server.
+(() => {
+  // id: [title, description, needs text, command run on open, [button, command]...]
+  const F = {
+    dashboard: ['Dashboard', 'Current state of the mappings and undo stacks.', false, 'stacks'],
+    undo:      ['Undo & redo', 'Two stacks of mapping snapshots.', false, 'stacks', ['Undo','undo'], ['Redo','redo']],
+    history:   ['Message history', 'A doubly linked list of messages.', true, 'hist', ['Encode & save','hist-encode'], ['Decode & save','hist-decode'], ['Previous','hist-prev'], ['Next','hist-next'], ['Delete selected','hist-delete']],
+    batch:     ['Batch processing', 'A circular queue holding up to 10 messages.', true, 'queue', ['Add to queue','queue-add'], ['Process all','queue-run']],
+    frequency: ['Frequency analysis', 'Count characters before or after encoding.', true, null, ['Analyze','frequency']],
+    avl:       ['AVL vs BST', 'The same mappings in both trees.', false, null, ['Compare','compare']],
+    about:     ['About', 'BST symbol encoder in C++: two BSTs, stacks, a doubly linked list, a circular queue, an array and an AVL tree. Substitution coding is not secure encryption.', false, null]
+  };
+  Object.entries(F).forEach(([id, [title, sub, needsText, onOpen, ...buttons]]) => {
+    PAGES[id] = [title, sub];
+    const link = document.createElement('a');
+    link.href = '#' + id; link.dataset.page = id; link.textContent = title;
+    if (id === 'dashboard') $('nav').prepend(link); else $('nav').appendChild(link);
+
+    const page = document.createElement('section');
+    page.className = 'page'; page.id = 'page-' + id; page.hidden = true;
+    page.innerHTML = '<div class="card"></div>';
+    document.querySelector('main').appendChild(page);
+    const card = page.firstChild;
+    const add = (tag, parent = card) => parent.appendChild(document.createElement(tag));
+    let input;
+    if (needsText) {
+      input = add('input'); input.placeholder = 'Type a message'; input.setAttribute('aria-label', 'Message');
+      input.style.cssText = 'width:100%;padding:10px;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit';
+    }
+    const bar = add('div'); bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+    const msg = add('p'), wrap = add('div'); wrap.style.overflowX = 'auto';
+    async function run(cmd, quiet) {
+      const r = await api('/api/x/' + cmd, { text: input ? input.value : '' });
+      say(msg, r);
+      wrap.textContent = '';
+      const table = add('table', wrap); table.style.cssText = 'width:100%;border-collapse:collapse';
+      (r.rows || []).forEach(row => {
+        const tr = add('tr', table);
+        row.forEach(v => { const td = add('td', tr); td.textContent = v; td.style.cssText = 'padding:7px 9px;border-bottom:1px solid var(--line);white-space:pre'; });
+      });
+      if (!quiet) refresh();
+    }
+    buttons.forEach(([label, cmd]) => {
+      const b = add('button', bar); b.className = 'btn'; b.textContent = label; b.onclick = () => run(cmd);
+    });
+    if (onOpen) addEventListener('hashchange', () => { if (currentPage === id) run(onOpen, true); });
+    if (onOpen && location.hash === '#' + id) run(onOpen, true);
+  });
+  route();
+})();
+</script>
+<script src="/dict.js"></script>
+</body>
+</html>
